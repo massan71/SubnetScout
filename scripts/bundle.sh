@@ -49,7 +49,8 @@ xattr -cr "$STAGE"
 # The helper first (with its own identifier), then the app that seals it.
 codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none \
   --identifier net.sangalli.SubnetScout.helper "$STAGE/Contents/MacOS/SubnetScoutHelper"
-codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$STAGE"
+codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none \
+  --entitlements Resources/SubnetScout.entitlements "$STAGE"
 codesign --verify --strict "$STAGE"
 
 # The signature lives in the files (_CodeSignature and Mach-O): copying them keeps it valid.

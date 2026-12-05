@@ -30,7 +30,7 @@ final class WiFiLocation: NSObject, CLLocationManagerDelegate {
             manager.requestWhenInUseAuthorization()
         } else if status == .denied || status == .restricted {
             // Already denied: only Settings can change it now.
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices") {
                 NSWorkspace.shared.open(url)
             }
         }
