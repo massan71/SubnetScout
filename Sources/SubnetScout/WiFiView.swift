@@ -47,19 +47,31 @@ struct WiFiView: View {
         }
     }
 
+    /// The banner follows the permission as it is now, not as it was when this scan ran:
+    /// once Location is allowed, only a new scan can fill in the missing details.
     private var locationBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "location.slash").foregroundStyle(.blue)
+        let location = WiFiLocation.shared
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: location.authorized ? "location" : "location.slash").foregroundStyle(.blue)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Limited without Location").font(.callout.bold())
-                Text("macOS hides the name of your current network and the access point identifiers (BSSIDs) until you allow Location. Names, security and channels of the other networks are already shown.")
-                    .font(.caption).foregroundStyle(.secondary)
+                if location.authorized {
+                    Text("Location is now allowed").font(.callout.bold())
+                    Text("This scan was made before, so it has no access point identifiers (BSSIDs) or current network name. Run a new scan to see them.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Limited without Location").font(.callout.bold())
+                    Text("macOS hides the name of your current network and the access point identifiers (BSSIDs) until you allow Location. Names, security and channels of the other networks are already shown.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
-            if WiFiLocation.shared.decided && !WiFiLocation.shared.authorized {
-                Button("Open Settings") { WiFiLocation.shared.request() }
+            if location.authorized {
+                Button("Scan Again") { model.startScan() }
+                    .disabled(model.isScanning)
+            } else if location.decided {
+                Button("Open Settings") { location.request() }
             } else {
-                Button("Allow Location") { WiFiLocation.shared.request() }
+                Button("Allow Location") { location.request() }
             }
         }
         .padding(10)
