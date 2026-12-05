@@ -21,6 +21,9 @@ public struct ScanEngine: Sendable {
     /// Provides the ARP table and UPnP routers (from the app or from the helper).
     public typealias ProbeProvider = @Sendable () async -> NetworkProbe
 
+    /// Runs the passive Wi-Fi scan (nil = Wi-Fi off or not wanted).
+    public typealias WiFiProvider = @Sendable () async -> WiFiSurvey?
+
     /// Scan with any executor (e.g. the privileged helper).
     /// - Parameters:
     ///   - previous: previous scan of the same target, for the rules that
@@ -29,10 +32,12 @@ public struct ScanEngine: Sendable {
     ///     Local Network permission). With the helper active the app passes the helper's probe.
     public func scan(targets: [String], profile: ScanProfile, executor: any NmapExecutor,
                      previous: ScanResult? = nil, inspectUPnP: Bool = true, probe: ProbeProvider? = nil,
-                     cveLookup: NVDClient? = nil,
+                     cveLookup: NVDClient? = nil, wifi: WiFiProvider? = nil,
                      onStatus: @escaping @Sendable (String) -> Void = { _ in },
                      onProgress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> ScanResult {
         let started = Date()
+        // The Wi-Fi scan only listens to beacons: it runs while nmap works.
+        async let wifiSurvey: WiFiSurvey? = wifi?()
         let xml = try await executor.execute(profile: profile, targets: targets, onProgress: onProgress)
         let run = try NmapXMLParser.parse(xml)
         let probe = await (probe ?? { await NetworkProbe.run(source: "app", inspectUPnP: inspectUPnP) })()
@@ -56,6 +61,8 @@ public struct ScanEngine: Sendable {
             }
         }
         let cveFindings = vulnerabilities.map { CVEAudit.findings(hosts: hosts, vulnerabilities: $0) } ?? []
+        let survey = await wifiSurvey.map(enrich)
+        let wifiFindings = survey.map { WiFiAudit.audit($0, previous: previous?.wifi) } ?? []
 
         var result = ScanResult(
             target: targets.joined(separator: " "),
@@ -68,12 +75,25 @@ public struct ScanEngine: Sendable {
             hosts: hosts,
             findings: Self.sorted(AuditEngine.audit(hosts)
                                   + NetworkAudit.audit(context: context, hosts: hosts, previous: previous)
-                                  + cveFindings),
+                                  + cveFindings + wifiFindings),
             network: context
         )
         result.vulnerabilities = vulnerabilities
         result.cveError = cveError
+        result.wifi = survey
         return result
+    }
+
+    /// Access point vendors from the BSSIDs (only present with the Location permission).
+    public func enrich(_ survey: WiFiSurvey) -> WiFiSurvey {
+        var s = survey
+        s.networks = s.networks.map { n in
+            var n = n
+            if let b = n.bssid, !WiFiAudit.isLocallyAdministered(b) { n.vendor = vendors.vendor(for: b) }
+            return n
+        }
+        if let b = s.current?.bssid, !WiFiAudit.isLocallyAdministered(b) { s.current?.vendor = vendors.vendor(for: b) }
+        return s
     }
 
     public static let localNetworkMessage =

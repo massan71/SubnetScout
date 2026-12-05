@@ -50,6 +50,12 @@ enum QASnapshots {
         await main("02-issues") { model.resultsMode = .findings }
         await main("03-network") { model.resultsMode = .network }
         await main("03b-map") { model.resultsMode = .map; model.selectedHostID = worst?.id }
+        if var sample = model.current {
+            sample.wifi = QASnapshots.sampleWiFi
+            sample.findings += WiFiAudit.audit(QASnapshots.sampleWiFi, previous: nil)
+            model.show(sample)
+            await main("03c-wifi") { model.resultsMode = .wifi }
+        }
         if let (scan, host) = withCVE {
             await main("04-cve") { model.show(scan); model.resultsMode = .devices; model.selectedHostID = host.id }
         }
@@ -82,5 +88,27 @@ enum QASnapshots {
         host.cacheDisplay(in: host.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: dir.appending(path: "\(name).png"))
         window.orderOut(nil)
+    }
+}
+
+extension QASnapshots {
+    /// A realistic Wi-Fi survey for the visual check (no real scan needed).
+    static var sampleWiFi: WiFiSurvey {
+        func n(_ s: String?, _ sec: WiFiSecurity, _ rssi: Int, ch: Int, band: WiFiBand, bssid: String, vendor: String? = nil) -> WiFiNetwork {
+            WiFiNetwork(ssid: s, bssid: bssid, vendor: vendor, rssi: rssi, channel: ch, band: band, security: sec)
+        }
+        let cur = WiFiConnection(ssid: "Casa-Sangalli", bssid: "A4:91:B1:22:0C:01", vendor: "AVM",
+                                 security: .wpa2, rssi: -48, noise: -92, channel: 44, band: .ghz5,
+                                 channelWidth: 80, phyMode: "802.11ax (Wi-Fi 6)", txRate: 1200)
+        let nets = [
+            n("Casa-Sangalli", .wpa2, -48, ch: 44, band: .ghz5, bssid: "A4:91:B1:22:0C:01", vendor: "AVM"),
+            n("Casa-Sangalli", .wpa2, -63, ch: 6, band: .ghz2_4, bssid: "A4:91:B1:22:0C:02", vendor: "AVM"),
+            n("SKYWIFI_3KVHJ", .wpa2, -52, ch: 6, band: .ghz2_4, bssid: "D4:63:FE:11:22:33", vendor: "Sky"),
+            n("Vodafone-C274", .wpa2WPA3, -58, ch: 40, band: .ghz5, bssid: "3C:81:D8:44:55:66", vendor: "Vodafone"),
+            n("iliadbox-2A12FB", .wpa2, -82, ch: 11, band: .ghz2_4, bssid: "88:C3:97:77:88:99", vendor: "Iliad"),
+            n("FreeWiFi", .open, -70, ch: 1, band: .ghz2_4, bssid: "12:34:56:AA:BB:CC"),
+            n(nil, .wpa2, -75, ch: 36, band: .ghz5, bssid: "AA:BB:CC:DD:EE:F0"),
+        ]
+        return WiFiSurvey(interface: "en0", current: cur, networks: nets, locationAuthorized: true)
     }
 }

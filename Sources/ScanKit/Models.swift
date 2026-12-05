@@ -214,6 +214,8 @@ public struct ScanResult: Codable, Hashable, Sendable, Identifiable {
     public var vulnerabilities: [String: [CVEEntry]]?
     /// Why the CVE lookup did not complete (e.g. NVD unreachable).
     public var cveError: String?
+    /// Nearby Wi-Fi networks and the current connection. nil if Wi-Fi was off or not scanned.
+    public var wifi: WiFiSurvey?
 
     public init(id: UUID = UUID(), target: String, profile: ScanProfile, privileged: Bool,
                 startedAt: Date, finishedAt: Date, nmapVersion: String? = nil, nmapArgs: String? = nil,

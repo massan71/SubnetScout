@@ -64,6 +64,10 @@
 	</array>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>With Location access macOS lets SubnetScout read the name of your current Wi-Fi network and the access point identifiers (BSSIDs), so it can reliably detect fake access points imitating your network.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>With Location access macOS lets SubnetScout read the name of your current Wi-Fi network and the access point identifiers (BSSIDs), so it can reliably detect fake access points imitating your network.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>SubnetScout scans the devices on your local network to find exposed services and risky configurations.</string>
 	<key>NSPrincipalClass</key>

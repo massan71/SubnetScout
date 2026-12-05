@@ -66,6 +66,7 @@ struct SidebarView: View {
                         }
                     }
                     .disabled(!model.profile.scansPorts)
+                    WiFiToggle()
                 }
 
                 Section {

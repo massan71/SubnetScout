@@ -5,7 +5,7 @@ struct ResultsView: View {
     @Environment(AppModel.self) private var model
     let result: ScanResult
 
-    enum Mode: String, CaseIterable { case devices = "Devices", findings = "Issues", network = "Network", map = "Map" }
+    enum Mode: String, CaseIterable { case devices = "Devices", findings = "Issues", network = "Network", map = "Map", wifi = "Wi-Fi" }
     @State private var search = ""
     @State private var onlyIssues = false
     @State private var sortOrder = [KeyPathComparator(\HostRow.ipKey)]
@@ -37,6 +37,7 @@ struct ResultsView: View {
             case .findings: findingsList
             case .network: NetworkPanel(result: result)
             case .map: NetworkMapView(result: result)
+            case .wifi: WiFiView(result: result)
             }
         }
         // If the content is too tall the bottom is cut (the table scrolls), never the header.
@@ -50,7 +51,7 @@ struct ResultsView: View {
         @Bindable var model = model
         return HStack {
             Picker("View", selection: $model.resultsMode) {
-                ForEach(Mode.allCases, id: \.self) { m in
+                ForEach(Mode.allCases.filter { $0 != .wifi || result.wifi != nil }, id: \.self) { m in
                     Text(m == .findings ? "\(m.rawValue) (\(result.findings.count))" : m.rawValue).tag(m)
                 }
             }

@@ -56,6 +56,7 @@ public enum ReportGenerator {
         body += "<section><h2>Network map</h2>\(mapSVG(r))<p class=\"muted\">Devices grouped by type around the gateway. Links are logical, not physical cabling.</p></section>"
 
         if let net = r.network { body += networkSection(net) }
+        if let wifi = r.wifi { body += wifiSection(wifi) }
 
         // Findings
         body += "<section><h2>Issues found (\(r.findings.count))</h2>"
@@ -211,6 +212,36 @@ public enum ReportGenerator {
                 html += "<tr><td>\(esc(gw.displayName))</td><td><code>\(m.externalPort)/\(esc(m.proto.lowercased()))</code></td><td><code>\(esc(m.internalClient)):\(m.internalPort)</code></td><td>\(esc(m.description))</td><td>\(m.enabled ? "yes" : "no")</td></tr>"
             }
             html += "</tbody></table>"
+        }
+        return html + "</section>"
+    }
+
+    static func wifiSection(_ w: WiFiSurvey) -> String {
+        var html = "<section><h2>Wi-Fi</h2>"
+        func row(_ k: String, _ v: String) -> String { "<tr><th>\(esc(k))</th><td>\(v)</td></tr>" }
+        if let c = w.current {
+            var rows = ""
+            rows += row("Network", c.ssid.map(esc) ?? "—")
+            rows += row("Security", esc(c.security.label))
+            rows += row("Band / channel", esc("\(c.band.rawValue) · channel \(c.channel)" + (c.channelWidth.map { " · \($0) MHz" } ?? "")))
+            rows += row("Signal", esc("\(c.rssi) dBm") + (c.phyMode.map { " · \(esc($0))" } ?? ""))
+            html += "<table class=\"kv\"><tbody>\(rows)</tbody></table>"
+        }
+        let nearby = w.bySSID
+        if !nearby.isEmpty {
+            html += "<h3>Networks nearby (\(w.networks.count))</h3><table><thead><tr><th>Name</th><th>Security</th><th>Band / channel</th><th>Signal</th></tr></thead><tbody>"
+            for g in nearby {
+                let r0 = g.radios[0]
+                let bands = Dictionary(grouping: g.radios, by: \.band).keys
+                    .map { b in "\(b.rawValue) ch \(g.radios.first { $0.band == b }?.channel ?? 0)" }
+                    .sorted().joined(separator: ", ")
+                let name = (g.ssid == w.current?.ssid && g.ssid != nil) ? "\(esc(g.ssid!)) (connected)" : (g.ssid.map(esc) ?? "<em>Hidden</em>")
+                html += "<tr><td>\(name)</td><td>\(esc(r0.security.label))</td><td>\(esc(bands))</td><td>\(r0.rssi) dBm</td></tr>"
+            }
+            html += "</tbody></table>"
+        }
+        if !w.locationAuthorized {
+            html += "<p class=\"muted\">Allow Location in the app for access-point identifiers (BSSIDs) and the current network name.</p>"
         }
         return html + "</section>"
     }

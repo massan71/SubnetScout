@@ -221,6 +221,13 @@ final class AppModel {
         // CVEs from NVD: only if enabled in the settings (sends product and version).
         let cveLookup: NVDClient? = CVESettings.enabled
             ? NVDClient(options: .init(apiKey: CVESettings.apiKey())) : nil
+
+        // Passive Wi-Fi scan: listens to beacons through CoreWLAN, sends nothing.
+        // With the Location permission macOS also reveals BSSIDs and the current SSID.
+        let wifiAuthorized = WiFiLocation.shared.authorized
+        let wifiProvider: ScanEngine.WiFiProvider? = WiFiSettings.enabled ? { @Sendable in
+            await Task.detached { WiFiScanner.survey(locationAuthorized: wifiAuthorized) }.value
+        } : nil
         scanStage = ""
 
         // Previous scan of the same target: needed by the rules that compare the network.
@@ -235,7 +242,7 @@ final class AppModel {
             do {
                 let result = try await engine.scan(
                     targets: targets, profile: profile, executor: executor,
-                    previous: previous, probe: probe, cveLookup: cveLookup,
+                    previous: previous, probe: probe, cveLookup: cveLookup, wifi: wifiProvider,
                     onStatus: { status in Task { @MainActor in self.scanStage = status } },
                     onProgress: { p in
                         Task { @MainActor in
