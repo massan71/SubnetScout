@@ -82,13 +82,73 @@ import Testing
     }
 
     @Test func singleWordIsCappedWeak() {
-        let r = PassphraseStrength.evaluate("sunshine")
-        #expect(r.verdict <= .weak)
+        #expect(PassphraseStrength.evaluate("sunshine").verdict <= .weak)
+    }
+
+    @Test func wordPlusYearIsPenalised() {
+        let r = PassphraseStrength.evaluate("juventus1897")
+        #expect(r.verdict <= .fair)
+        #expect(r.reasons.contains { $0.contains("year") || $0.lowercased().contains("number") })
+    }
+
+    @Test func leetVariantOfCommonIsCaught() {
+        #expect(PassphraseStrength.evaluate("p@ssw0rd").verdict <= .weak)
+    }
+
+    @Test func keyboardWalkIsStructural() {
+        #expect(PassphraseStrength.evaluate("1qaz2wsx").verdict <= .weak)
+        #expect(PassphraseStrength.evaluate("qwertyuiop").verdict <= .weak)
+    }
+
+    @Test func allDigitsIsWeak() {
+        #expect(PassphraseStrength.evaluate("19840127").verdict <= .weak)
+    }
+
+    @Test func fourRandomWordsAreStrong() {
+        let r = PassphraseStrength.evaluate("tavolo-nuvola-pepe-77-lampo")
+        #expect(r.verdict >= .strong)
     }
 
     @Test func exposureFallsAsEntropyRises() {
         let weak = PassphraseStrength.evaluate("aaaaaaaa").exposure
-        let strong = PassphraseStrength.evaluate("correct-horse-battery-staple-9x").exposure
+        let strong = PassphraseStrength.evaluate("tavolo-nuvola-pepe-77-lampo").exposure
         #expect(strong < weak)
+    }
+}
+
+@Suite(.serialized) struct PwnedPasswordsTests {
+    /// Offline check of the k-anonymity logic against a canned range response:
+    /// "password" has SHA-1 5BAA6…, suffix 1E4C9…; the fake range returns it.
+    final class FakeRange: URLProtocol, @unchecked Sendable {
+        nonisolated(unsafe) static var body = Data()
+        nonisolated(unsafe) static var lastURL: URL?
+        override class func canInit(with r: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
+        override func startLoading() {
+            Self.lastURL = request.url
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Self.body)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+        static func session() -> URLSession {
+            let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FakeRange.self]
+            return URLSession(configuration: c)
+        }
+    }
+
+    @Test func sendsOnlyHashPrefixAndCountsMatch() async throws {
+        // SHA-1("password") = 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8
+        FakeRange.body = Data(["1E4C9B93F3F0682250B6CF8331B7EE68FD8:99", "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF:1"].joined(separator: "\r\n").utf8)
+        let n = try await PwnedPasswords.timesSeen("password", session: FakeRange.session())
+        #expect(n == 99)
+        #expect(FakeRange.lastURL?.absoluteString == "https://api.pwnedpasswords.com/range/5BAA6", "only the 5-char prefix is sent")
+    }
+
+    @Test func notFoundReturnsZero() async throws {
+        FakeRange.body = Data("ABCDEF0000000000000000000000000000000:3".utf8)
+        let n = try await PwnedPasswords.timesSeen("a-passphrase-not-in-the-fake-range", session: FakeRange.session())
+        #expect(n == 0)
     }
 }

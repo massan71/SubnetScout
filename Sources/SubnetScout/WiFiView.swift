@@ -257,6 +257,9 @@ private extension View {
 struct PassphraseChecker: View {
     @State private var passphrase = ""
     @State private var reveal = false
+    @State private var breach = BreachState.idle
+
+    enum BreachState: Equatable { case idle, checking, found(Int), clean, error(String) }
 
     private var result: PassphraseStrength.Result? {
         passphrase.isEmpty ? nil : PassphraseStrength.evaluate(passphrase)
@@ -264,7 +267,7 @@ struct PassphraseChecker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Type your Wi-Fi password to estimate how hard it is to guess. It stays on this Mac — nothing is saved or sent, and nothing is cracked.")
+            Text("Type your Wi-Fi password to estimate how hard it is to guess. It stays on this Mac — nothing is saved, and nothing is cracked.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Group {
@@ -273,10 +276,11 @@ struct PassphraseChecker: View {
                 }
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 320)
+                .onChange(of: passphrase) { breach = .idle }
                 Button(reveal ? "Hide" : "Show") { reveal.toggle() }
                     .controlSize(.small)
                 if !passphrase.isEmpty {
-                    Button("Clear") { passphrase = ""; reveal = false }
+                    Button("Clear") { passphrase = ""; reveal = false; breach = .idle }
                         .controlSize(.small)
                 }
             }
@@ -292,10 +296,50 @@ struct PassphraseChecker: View {
                         .font(.caption)
                         .foregroundStyle(r.verdict >= .strong ? .green : .orange)
                 }
+                breachRow
             }
         }
         .padding(10)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private var breachRow: some View {
+        Divider().padding(.vertical, 2)
+        switch breach {
+        case .idle:
+            VStack(alignment: .leading, spacing: 3) {
+                Button("Check against leaked-password database") { checkBreach() }
+                    .controlSize(.small)
+                Text("Queries Have I Been Pwned. Only the first 5 characters of the password's hash are sent — never the password itself.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        case .checking:
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…").font(.caption) }
+        case .found(let n):
+            Label("Found in known leaks \(n.formatted()) times — do not use it, change your Wi-Fi password.",
+                  systemImage: "exclamationmark.octagon.fill")
+                .font(.caption).foregroundStyle(.red)
+        case .clean:
+            Label("Not in the leaked-password database. (This does not prove it is strong — the estimate above still applies.)",
+                  systemImage: "checkmark.seal")
+                .font(.caption).foregroundStyle(.green)
+        case .error(let m):
+            Label(m, systemImage: "wifi.exclamationmark").font(.caption).foregroundStyle(.orange)
+        }
+    }
+
+    private func checkBreach() {
+        let pass = passphrase
+        breach = .checking
+        Task {
+            do {
+                let n = try await PwnedPasswords.timesSeen(pass)
+                breach = n > 0 ? .found(n) : .clean
+            } catch {
+                breach = .error(error.localizedDescription)
+            }
+        }
     }
 
     private func strengthBar(_ v: PassphraseStrength.Verdict) -> some View {
